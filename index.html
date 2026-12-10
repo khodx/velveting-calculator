@@ -60,10 +60,11 @@ summary { cursor: pointer; }
 <button id="reset" type="button">Reset selected protein</button>
 </details>
 <section>
-<h2>After rinsing</h2>
-<p>Optional cornstarch coating and seasonings. Enter recipe amounts per 500 g.</p>
+<h2>Base marinade after rinsing</h2>
+<p>Recipe amounts are for 600 g of protein. The amounts below each ingredient scale to your batch weight.</p>
 <div id="ingredients"></div>
 <button id="add" type="button">Add ingredient</button>
+<button id="reset-marinade" type="button">Reset base marinade</button>
 </section>
 </main>
 <template id="ingredient">
@@ -94,10 +95,35 @@ function load() {
 }
 const saved = load();
 const overrides = saved.overrides || {};
-const ingredients = saved.ingredients || [{name: 'Cornstarch', amount: 2, unit: 'tsp'}];
+const marinadeBaseGrams = 600;
+const baseMarinade = [
+  {name: 'Water', amount: 4, unit: 'tbsp'},
+  {name: 'White pepper', amount: 0.5, unit: 'tsp'},
+  {name: 'MSG', amount: 0.5, unit: 'tsp'},
+  {name: 'Soy sauce', amount: 1, unit: 'tbsp'},
+  {name: 'Oil', amount: 1, unit: 'tbsp'},
+  {name: 'Cornstarch', amount: 2, unit: 'tbsp'}
+];
+function copyBaseMarinade() {
+  return baseMarinade.map(item => ({...item}));
+}
+const previous = saved.ingredients;
+const previousWasDefault = previous?.length === 1
+  && previous[0].name === 'Cornstarch'
+  && Number(previous[0].amount) === 2
+  && previous[0].unit === 'tsp';
+function loadMarinade() {
+  if (saved.marinade600) return saved.marinade600;
+  if (!previous || previousWasDefault) return copyBaseMarinade();
+  return previous.map(item => ({
+    ...item,
+    amount: item.amount === '' ? '' : Number(item.amount) * marinadeBaseGrams / 500
+  }));
+}
+let ingredients = loadMarinade();
 function save() {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({overrides, ingredients}));
+    localStorage.setItem(storageKey, JSON.stringify({overrides, marinade600: ingredients}));
   } catch {
     // The calculator still works when browser storage is disabled.
   }
@@ -128,7 +154,7 @@ function update() {
   const water = current.water === null
     ? 'enough cold water to cover'
     : number.format(current.water * scale) + ' tbsp cold water';
-  const ice = protein() === 'shrimp' ? ' + ' + number.format(grams / 250) + ' cups ice' : '';
+  const ice = protein() === 'shrimp' ? ' + ' + number.format(grams / 250) + (grams === 250 ? ' cup ice' : ' cups ice') : '';
   byId('soak').textContent = valid
     ? number.format(current.soda * scale) + ' tsp baking soda + ' + water + ice + ' · ' + number.format(current.minutes) + ' min'
     : 'Enter a weight greater than zero.';
@@ -140,7 +166,7 @@ function update() {
   for (const [index, row] of Array.from(byId('ingredients').children).entries()) {
     const item = ingredients[index];
     row.querySelector('output').textContent = valid && item.name.trim() && item.amount !== ''
-      ? number.format(item.amount * scale) + ' ' + item.unit + ' for this batch'
+      ? number.format(item.amount * grams / marinadeBaseGrams) + ' ' + item.unit + ' for this batch'
       : '';
   }
 }
@@ -184,6 +210,11 @@ byId('reset').addEventListener('click', () => {
   delete overrides[protein()];
   save();
   showPreset();
+});
+byId('reset-marinade').addEventListener('click', () => {
+  ingredients = copyBaseMarinade();
+  save();
+  renderIngredients();
 });
 byId('add').addEventListener('click', () => {
   ingredients.push({name: '', amount: '', unit: 'tsp'});
