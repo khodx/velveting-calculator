@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Velveting Calculator</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #edf2f8; color: #142943; font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 590px; margin: 22px auto; padding: 22px; background: white; border-radius: 18px; }
+h1 { margin: 0 0 16px; font-size: 1.75rem; }
+h2 { font-size: 1.15rem; margin: 0 0 8px; }
+fieldset { border: 0; padding: 0; margin: 0 0 14px; }
+legend, label, summary { font-weight: 600; }
+.choices, .settings { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.choices { grid-template-columns: minmax(0,1fr); }
+.choices label { display: flex; align-items: center; gap: 8px; padding: 9px; border: 1px solid #8094aa; border-radius: 8px; }
+.choices label:has(:checked) { background: #e4eefb; border-color: #205485; }
+input, select, button { font: inherit; color: inherit; }
+input[type=radio] { accent-color: #205485; }
+input:not([type=radio]), select { display: block; width: 100%; min-width: 0; padding: 8px; margin: 4px 0; border: 1px solid #8094aa; border-radius: 7px; background: white; }
+.result, details, section { padding: 14px; margin-top: 14px; border-radius: 10px; background: #edf4fc; }
+output { display: block; font-weight: 700; }
+p { margin: 8px 0 0; }
+button { margin-top: 8px; padding: 8px 12px; border: 1px solid #205485; border-radius: 8px; background: white; cursor: pointer; }
+summary { cursor: pointer; }
+.ingredient { display: grid; grid-template-columns: minmax(0,1fr) minmax(70px,0.5fr) minmax(65px,0.45fr); gap: 7px; border-bottom: 1px solid #b3c6dd; padding-bottom: 8px; margin-top: 8px; }
+.ingredient output { grid-column: span 2; align-self: center; }
+@media(max-width:620px){ main { margin: 10px; padding: 16px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Velveting Calculator</h1>
+<fieldset id="proteins">
+<legend>Protein</legend>
+<div class="choices">
+<label><input type="radio" name="protein" value="chicken" checked> Chicken</label>
+<label><input type="radio" name="protein" value="beef"> Beef</label>
+<label><input type="radio" name="protein" value="pork"> Pork</label>
+<label><input type="radio" name="protein" value="shrimp"> Shrimp</label>
+</div>
+</fieldset>
+<label for="weight">Raw protein weight (grams)</label>
+<input id="weight" type="number" min="0" step="any" value="500" inputmode="decimal">
+<div class="result" aria-live="polite">
+<h2>Baking soda soak</h2>
+<output id="soak"></output>
+<p id="instructions"></p>
+</div>
+<details>
+<summary>Adjust soak recipe</summary>
+<p>Enter your preferred amounts per 500 g of the selected protein.</p>
+<div class="settings">
+<label>Baking soda (tsp)<input id="soda" type="number" min="0" step="any"></label>
+<label>Water (tbsp)<input id="water" type="number" min="0" step="any" placeholder="Enough to cover"></label>
+<label>Rest (minutes)<input id="minutes" type="number" min="0" step="any"></label>
+</div>
+<p id="recipe-source"></p>
+<button id="reset" type="button">Reset selected protein</button>
+</details>
+<section>
+<h2>After rinsing</h2>
+<p>Optional cornstarch coating and seasonings. Enter recipe amounts per 500 g.</p>
+<div id="ingredients"></div>
+<button id="add" type="button">Add ingredient</button>
+</section>
+</main>
+<template id="ingredient">
+<div class="ingredient">
+<label>Ingredient<input class="name"></label>
+<label>Amount<input class="amount" type="number" min="0" step="any"></label>
+<label>Unit<select class="unit"><option>tsp</option><option>tbsp</option><option>g</option><option>mL</option></select></label>
+<output></output><button type="button">Remove</button>
+</div>
+</template>
+<script>
+const byId = id => document.getElementById(id);
+const defaults = {
+  chicken: {soda: 1, water: 3, minutes: 30},
+  beef: {soda: 1, water: 3, minutes: 30},
+  pork: {soda: 1, water: 3, minutes: 30},
+  shrimp: {soda: 2, water: null, minutes: 30}
+};
+const fields = ['soda', 'water', 'minutes'];
+const storageKey = 'velveting-calculator-recipes-v1';
+const number = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 3});
+function load() {
+  try {
+    return JSON.parse(localStorage.getItem(storageKey)) || {};
+  } catch {
+    return {};
+  }
+}
+const saved = load();
+const overrides = saved.overrides || {};
+const ingredients = saved.ingredients || [{name: 'Cornstarch', amount: 2, unit: 'tsp'}];
+function save() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({overrides, ingredients}));
+  } catch {
+    // The calculator still works when browser storage is disabled.
+  }
+}
+function protein() {
+  return document.querySelector('input[name=protein]:checked').value;
+}
+function preset() {
+  return overrides[protein()] || defaults[protein()];
+}
+function showPreset() {
+  for (const field of fields) byId(field).value = preset()[field];
+  const source = byId('recipe-source');
+  source.replaceChildren();
+  if (protein() === 'shrimp') {
+    const link = document.createElement('a');
+    link.href = 'https://app.ckbk.com/section/easy41474f04s001ss003/how-to-make-your-shrimp-bouncy';
+    link.textContent = 'Shrimp soak source: Bee Yinn Low, Easy Chinese Recipes';
+    source.append(link);
+  }
+  update();
+}
+function update() {
+  const grams = byId('weight').valueAsNumber;
+  const scale = grams / 500;
+  const current = preset();
+  const valid = Number.isFinite(scale) && scale > 0;
+  const water = current.water === null
+    ? 'enough cold water to cover'
+    : number.format(current.water * scale) + ' tbsp cold water';
+  const ice = protein() === 'shrimp' ? ' + ' + number.format(grams / 250) + ' cups ice' : '';
+  byId('soak').textContent = valid
+    ? number.format(current.soda * scale) + ' tsp baking soda + ' + water + ice + ' · ' + number.format(current.minutes) + ' min'
+    : 'Enter a weight greater than zero.';
+  byId('instructions').textContent = valid
+    ? (protein() === 'shrimp'
+        ? 'Toss peeled, deveined shrimp with the baking soda, cover with cold water and add ice. Chill for the listed time, then rinse thoroughly in cold water and pat dry.'
+        : 'Toss evenly sliced or bite-size pieces to coat and refrigerate. Rinse briefly but thoroughly with cold water, turning the pieces, then drain and pat dry.')
+    : '';
+  for (const [index, row] of Array.from(byId('ingredients').children).entries()) {
+    const item = ingredients[index];
+    row.querySelector('output').textContent = valid && item.name.trim() && item.amount !== ''
+      ? number.format(item.amount * scale) + ' ' + item.unit + ' for this batch'
+      : '';
+  }
+}
+function renderIngredients() {
+  const list = byId('ingredients');
+  list.replaceChildren();
+  ingredients.forEach((item, index) => {
+    const row = byId('ingredient').content.firstElementChild.cloneNode(true);
+    for (const key of ['name', 'amount', 'unit']) {
+      const input = row.querySelector('.' + key);
+      input.value = item[key];
+      input.addEventListener('input', () => {
+        if (!input.validity.valid) return;
+        item[key] = input.value;
+        save();
+        update();
+      });
+    }
+    row.querySelector('button').addEventListener('click', () => {
+      ingredients.splice(index, 1);
+      save();
+      renderIngredients();
+    });
+    list.append(row);
+  });
+  update();
+}
+byId('proteins').addEventListener('change', showPreset);
+byId('weight').addEventListener('input', update);
+for (const field of fields) {
+  byId(field).addEventListener('input', event => {
+    const value = event.target.valueAsNumber;
+    const cover = field === 'water' && protein() === 'shrimp' && event.target.value === '';
+    if (!cover && (!Number.isFinite(value) || value < 0)) return;
+    overrides[protein()] = {...preset(), [field]: cover ? null : value};
+    save();
+    update();
+  });
+}
+byId('reset').addEventListener('click', () => {
+  delete overrides[protein()];
+  save();
+  showPreset();
+});
+byId('add').addEventListener('click', () => {
+  ingredients.push({name: '', amount: '', unit: 'tsp'});
+  renderIngredients();
+  byId('ingredients').lastElementChild.querySelector('.name').focus();
+});
+showPreset();
+renderIngredients();
+</script>
+</body>
+</html>
