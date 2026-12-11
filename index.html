@@ -61,7 +61,7 @@ summary { cursor: pointer; }
 </details>
 <section>
 <h2>Base marinade after rinsing</h2>
-<p>Recipe amounts are for 600 g of protein. The amounts below each ingredient scale to your batch weight.</p>
+<p>Recipe amounts are for 500 g of protein. The amounts below each ingredient scale to your batch weight.</p>
 <div id="ingredients"></div>
 <button id="add" type="button">Add ingredient</button>
 <button id="reset-marinade" type="button">Reset base marinade</button>
@@ -95,14 +95,14 @@ function load() {
 }
 const saved = load();
 const overrides = saved.overrides || {};
-const marinadeBaseGrams = 600;
+const marinadeBaseGrams = 500;
 const baseMarinade = [
-  {name: 'Water', amount: 4, unit: 'tbsp'},
-  {name: 'White pepper', amount: 0.5, unit: 'tsp'},
-  {name: 'MSG', amount: 0.5, unit: 'tsp'},
-  {name: 'Soy sauce', amount: 1, unit: 'tbsp'},
-  {name: 'Oil', amount: 1, unit: 'tbsp'},
-  {name: 'Cornstarch', amount: 2, unit: 'tbsp'}
+  {name: 'Water', amount: 10 / 3, unit: 'tbsp'},
+  {name: 'White pepper', amount: 5 / 12, unit: 'tsp'},
+  {name: 'MSG', amount: 5 / 12, unit: 'tsp'},
+  {name: 'Soy sauce', amount: 5 / 6, unit: 'tbsp'},
+  {name: 'Oil', amount: 5 / 6, unit: 'tbsp'},
+  {name: 'Cornstarch', amount: 5 / 3, unit: 'tbsp'}
 ];
 function copyBaseMarinade() {
   return baseMarinade.map(item => ({...item}));
@@ -113,17 +113,19 @@ const previousWasDefault = previous?.length === 1
   && Number(previous[0].amount) === 2
   && previous[0].unit === 'tsp';
 function loadMarinade() {
-  if (saved.marinade600) return saved.marinade600;
-  if (!previous || previousWasDefault) return copyBaseMarinade();
-  return previous.map(item => ({
-    ...item,
-    amount: item.amount === '' ? '' : Number(item.amount) * marinadeBaseGrams / 500
-  }));
+  if (saved.marinade500) return saved.marinade500;
+  if (saved.marinade600) {
+    return saved.marinade600.map(item => ({
+      ...item,
+      amount: item.amount === '' ? '' : Number(item.amount) * marinadeBaseGrams / 600
+    }));
+  }
+  return previous && !previousWasDefault ? previous : copyBaseMarinade();
 }
 let ingredients = loadMarinade();
 function save() {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({overrides, marinade600: ingredients}));
+    localStorage.setItem(storageKey, JSON.stringify({overrides, marinade500: ingredients}));
   } catch {
     // The calculator still works when browser storage is disabled.
   }
@@ -177,7 +179,9 @@ function renderIngredients() {
     const row = byId('ingredient').content.firstElementChild.cloneNode(true);
     for (const key of ['name', 'amount', 'unit']) {
       const input = row.querySelector('.' + key);
-      input.value = item[key];
+      input.value = key === 'amount' && item.amount !== ''
+        ? Number(Number(item.amount).toFixed(4))
+        : item[key];
       input.addEventListener('input', () => {
         if (!input.validity.valid) return;
         item[key] = input.value;
