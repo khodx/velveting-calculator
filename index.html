@@ -52,8 +52,8 @@ summary { cursor: pointer; }
 <summary>Adjust soak recipe</summary>
 <p>Enter your preferred amounts per 500 g of the selected protein.</p>
 <div class="settings">
-<label>Baking soda (tsp)<input id="soda" type="number" min="0" step="any"></label>
-<label>Water (tbsp)<input id="water" type="number" min="0" step="any" placeholder="Enough to cover"></label>
+<label>Baking soda (g)<input id="soda" type="number" min="0" step="any"></label>
+<label>Water (g)<input id="water" type="number" min="0" step="any" placeholder="Enough to cover"></label>
 <label>Rest (minutes)<input id="minutes" type="number" min="0" step="any"></label>
 </div>
 <p id="recipe-source"></p>
@@ -71,17 +71,17 @@ summary { cursor: pointer; }
 <div class="ingredient">
 <label>Ingredient<input class="name"></label>
 <label>Amount<input class="amount" type="number" min="0" step="any"></label>
-<label>Unit<select class="unit"><option>tsp</option><option>tbsp</option><option>g</option><option>mL</option></select></label>
+<label>Unit<select class="unit"><option>g</option><option>tsp</option><option>tbsp</option><option>mL</option></select></label>
 <output></output><button type="button">Remove</button>
 </div>
 </template>
 <script>
 const byId = id => document.getElementById(id);
 const defaults = {
-  chicken: {soda: 1, water: 3, minutes: 30},
-  beef: {soda: 1, water: 3, minutes: 30},
-  pork: {soda: 1, water: 3, minutes: 30},
-  shrimp: {soda: 2, water: null, minutes: 30}
+  chicken: {soda: 4.6, water: 44.4, minutes: 30},
+  beef: {soda: 4.6, water: 44.4, minutes: 30},
+  pork: {soda: 4.6, water: 44.4, minutes: 30},
+  shrimp: {soda: 9.2, water: null, minutes: 30}
 };
 const fields = ['soda', 'water', 'minutes'];
 const storageKey = 'velveting-calculator-recipes-v1';
@@ -94,7 +94,13 @@ function load() {
   }
 }
 const saved = load();
-const overrides = saved.overrides || {};
+const overrides = saved.gramSoaks || Object.fromEntries(
+  Object.entries(saved.overrides || {}).map(([protein, recipe]) => [protein, {
+    ...recipe,
+    soda: recipe.soda * 4.6,
+    water: recipe.water === null ? null : recipe.water * 14.8
+  }])
+);
 const marinadeBaseGrams = 500;
 const baseMarinade = [
   {name: 'Water', amount: 10 / 3, unit: 'tbsp'},
@@ -104,8 +110,24 @@ const baseMarinade = [
   {name: 'Oil', amount: 5 / 6, unit: 'tbsp'},
   {name: 'Cornstarch', amount: 5 / 3, unit: 'tbsp'}
 ];
+const gramsPerSpoon = new Map([
+  ['water', {tbsp: 14.8}],
+  ['white pepper', {tsp: 2.4}],
+  ['msg', {tsp: 4}],
+  ['soy sauce', {tbsp: 16}],
+  ['oil', {tbsp: 13.5}],
+  ['cornstarch', {tbsp: 7}]
+]);
+function inGrams(item) {
+  const weights = gramsPerSpoon.get(item.name.trim().toLowerCase());
+  const gramsPerUnit = weights?.[item.unit]
+    ?? (item.unit === 'tsp' ? weights?.tbsp / 3 : undefined)
+    ?? (item.unit === 'tbsp' ? weights?.tsp * 3 : undefined);
+  if (!Number.isFinite(gramsPerUnit)) return {...item};
+  return {...item, unit: 'g', amount: item.amount === '' ? '' : Number(item.amount) * gramsPerUnit};
+}
 function copyBaseMarinade() {
-  return baseMarinade.map(item => ({...item}));
+  return baseMarinade.map(inGrams);
 }
 const previous = saved.ingredients;
 const previousWasDefault = previous?.length === 1
@@ -113,19 +135,20 @@ const previousWasDefault = previous?.length === 1
   && Number(previous[0].amount) === 2
   && previous[0].unit === 'tsp';
 function loadMarinade() {
-  if (saved.marinade500) return saved.marinade500;
+  if (saved.gramMarinade) return saved.gramMarinade;
+  if (saved.marinade500) return saved.marinade500.map(inGrams);
   if (saved.marinade600) {
     return saved.marinade600.map(item => ({
       ...item,
       amount: item.amount === '' ? '' : Number(item.amount) * marinadeBaseGrams / 600
-    }));
+    })).map(inGrams);
   }
-  return previous && !previousWasDefault ? previous : copyBaseMarinade();
+  return previous && !previousWasDefault ? previous.map(inGrams) : copyBaseMarinade();
 }
 let ingredients = loadMarinade();
 function save() {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({overrides, marinade500: ingredients}));
+    localStorage.setItem(storageKey, JSON.stringify({gramSoaks: overrides, gramMarinade: ingredients}));
   } catch {
     // The calculator still works when browser storage is disabled.
   }
@@ -155,10 +178,10 @@ function update() {
   const valid = Number.isFinite(scale) && scale > 0;
   const water = current.water === null
     ? 'enough cold water to cover'
-    : number.format(current.water * scale) + ' tbsp cold water';
-  const ice = protein() === 'shrimp' ? ' + ' + number.format(grams / 250) + (grams === 250 ? ' cup ice' : ' cups ice') : '';
+    : number.format(current.water * scale) + ' g cold water';
+  const ice = protein() === 'shrimp' ? ' + ' + 'about ' + number.format(grams / 250 * 140) + ' g ice' : '';
   byId('soak').textContent = valid
-    ? number.format(current.soda * scale) + ' tsp baking soda + ' + water + ice + ' · ' + number.format(current.minutes) + ' min'
+    ? number.format(current.soda * scale) + ' g baking soda + ' + water + ice + ' · ' + number.format(current.minutes) + ' min'
     : 'Enter a weight greater than zero.';
   byId('instructions').textContent = valid
     ? (protein() === 'shrimp'
@@ -221,7 +244,7 @@ byId('reset-marinade').addEventListener('click', () => {
   renderIngredients();
 });
 byId('add').addEventListener('click', () => {
-  ingredients.push({name: '', amount: '', unit: 'tsp'});
+  ingredients.push({name: '', amount: '', unit: 'g'});
   renderIngredients();
   byId('ingredients').lastElementChild.querySelector('.name').focus();
 });
